@@ -1,0 +1,115 @@
+// Prisma schema, data model from docs/PLAN.md section 4.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Category {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  deletedAt DateTime? // soft delete
+  questions Question[]
+  games     Game[]
+}
+
+model Question {
+  id             Int             @id @default(autoincrement())
+  text           String
+  answerA        String
+  answerB        String
+  answerC        String
+  answerD        String
+  correctAnswer  String // "A" | "B" | "C" | "D"
+  categoryId     Int
+  category       Category        @relation(fields: [categoryId], references: [id])
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime? // soft delete
+  roundQuestions RoundQuestion[]
+}
+
+model Player {
+  id             Int          @id @default(autoincrement())
+  nick           String
+  nickNormalized String       @unique // nick.toLowerCase(), case-insensitive uniqueness
+  createdAt      DateTime     @default(now())
+  gamePlayers    GamePlayer[]
+  answers        Answer[]
+}
+
+model Game {
+  id                  Int          @id @default(autoincrement())
+  code                String       @unique // 6 characters, e.g. "K7XQ2M"
+  mode                String // "duel" (game mode registry, PLAN section 5)
+  status              String // waiting | in_progress | finished | expired | cancelled
+  endReason           String? // completed | surrender | turn_timeout | lobby_timeout | cancelled_by_creator | cancelled_by_admin
+  categoryId          Int? // null = mixed ("Mieszane")
+  category            Category?    @relation(fields: [categoryId], references: [id])
+  roundsCount         Int          @default(4)
+  questionsPerRound   Int          @default(3)
+  shuffleSeed         Int // deterministic answer shuffling within a game
+  createdById         Int
+  currentTurnPlayerId Int? // used by turn-based modes; null in non-turn-based modes
+  winnerId            Int? // null = draw or no winner
+  createdAt           DateTime     @default(now())
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  lastActivityAt      DateTime     @default(now())
+  players             GamePlayer[]
+  rounds              Round[]
+}
+
+model GamePlayer {
+  id       Int      @id @default(autoincrement())
+  gameId   Int
+  game     Game     @relation(fields: [gameId], references: [id])
+  playerId Int
+  player   Player   @relation(fields: [playerId], references: [id])
+  seat     Int // 0 = creator
+  score    Int      @default(0)
+  status   String   @default("active") // active | surrendered
+  joinedAt DateTime @default(now())
+
+  @@unique([gameId, playerId])
+  @@unique([gameId, seat])
+}
+
+model Round {
+  id        Int             @id @default(autoincrement())
+  gameId    Int
+  game      Game            @relation(fields: [gameId], references: [id])
+  number    Int // 1..roundsCount
+  questions RoundQuestion[]
+
+  @@unique([gameId, number])
+}
+
+model RoundQuestion {
+  id         Int      @id @default(autoincrement())
+  roundId    Int
+  round      Round    @relation(fields: [roundId], references: [id])
+  questionId Int
+  question   Question @relation(fields: [questionId], references: [id])
+  position   Int // 1..questionsPerRound
+  answers    Answer[]
+}
+
+model Answer {
+  id              Int           @id @default(autoincrement())
+  roundQuestionId Int
+  roundQuestion   RoundQuestion @relation(fields: [roundQuestionId], references: [id])
+  playerId        Int
+  player          Player        @relation(fields: [playerId], references: [id])
+  chosen          String? // "A".."D" or null = time ran out
+  isCorrect       Boolean
+  answeredAt      DateTime      @default(now())
+
+  @@unique([roundQuestionId, playerId])
+}
